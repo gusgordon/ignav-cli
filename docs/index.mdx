@@ -1,0 +1,63 @@
+---
+title: "Ignav CLI quickstart"
+description: "Install the zero-dependency Go CLI for the Ignav Flight API, configure IGNAV_API_KEY, and run your first airport lookup, flight search, and fare calendar."
+---
+
+`ignav` is a zero-dependency Go command-line tool and client library for the [Ignav Flight Prices & Booking Links API](https://ignav.com). Search live one-way, round-trip, and multi-city flights, compare up to 31 departure dates in one fare calendar call, resolve IATA airport codes, and retrieve direct booking links straight from the terminal.
+
+## Install
+
+Requires Go 1.22 or later with zero third-party dependencies:
+
+```sh
+go install github.com/gusgordon/ignav-cli/cmd/ignav@latest
+```
+
+Verify the binary is on your `PATH`:
+
+```sh
+ignav --version
+```
+
+## Authenticate
+
+Follow the [Ignav quickstart](https://ignav.com/docs/quickstart) to create an account, verify your email, and copy your API key. Your first 1,000 successful requests are included free without a credit card; additional usage follows [graduated pricing](https://ignav.com/pricing).
+
+Export your key in your shell profile or session:
+
+```sh
+export IGNAV_API_KEY="your_api_key"
+```
+
+You can also pass `--api-key` on any command to override the environment variable.
+
+## Check API liveness
+
+`ignav health` calls `GET /api/health`. It requires no API key and is unmetered:
+
+```sh
+ignav health
+```
+
+## Resolve airport codes and search flights
+
+Use `ignav airports` to resolve city names or airport names into concrete 3-letter IATA codes, then search exact fares or compare a month of dates:
+
+```sh
+# 1. Resolve airport codes
+ignav airports --q "San Francisco" --limit 5
+
+# 2. Compare up to 31 departure dates in a single request
+ignav calendar --from SFO --to JFK --dates 2027-02-01..2027-02-28 --stay-days 7
+
+# 3. Search exact itineraries on your chosen dates
+ignav round-trip --from SFO --to JFK --date 2027-02-15 --return 2027-02-22 --max-stops 0
+
+# 4. Retrieve direct airline booking URLs using a returned ignav_id
+ignav links --id <ignav_id>
+```
+
+Next steps:
+- Read the [Commands & flags](/commands) reference for every subcommand and filter.
+- Learn how to pipe `--json` output into `jq` and handle errors in [Scripting & JSON](/scripting-and-json).
+- Explore full request/response contracts in the [Ignav API reference](https://ignav.com/docs/api-reference) and Go types on [pkg.go.dev](https://pkg.go.dev/github.com/gusgordon/ignav-cli).

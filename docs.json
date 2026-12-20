@@ -1,0 +1,32 @@
+{
+  "name": "Ignav CLI",
+  "description": "Zero-dependency Go CLI guides for searching flight prices, 31-day cheapest-date calendars, IATA airport lookup, booking links, and JSON scripting with the Ignav API.",
+  "theme": {
+    "primaryLight": "#1847CE",
+    "primaryDark": "#9CB6FF"
+  },
+  "sidebar": [
+    {
+      "group": "Getting started",
+      "pages": [
+        {
+          "title": "Quickstart",
+          "href": "/"
+        }
+      ]
+    },
+    {
+      "group": "Reference",
+      "pages": [
+        {
+          "title": "Commands & flags",
+          "href": "/commands"
+        },
+        {
+          "title": "Scripting & JSON",
+          "href": "/scripting-and-json"
+        }
+      ]
+    }
+  ]
+}

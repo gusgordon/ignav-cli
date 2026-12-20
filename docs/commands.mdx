@@ -1,0 +1,125 @@
+---
+title: "Commands & flags"
+description: "Complete CLI reference for ignav health, airports, one-way, round-trip, search, calendar, and links."
+---
+
+Every command accepts global flags either before the subcommand or after it:
+
+- `--json`: emit formatted JSON instead of aligned terminal tables.
+- `--api-key <key>`: override `IGNAV_API_KEY`.
+- `--base-url <url>`: override `IGNAV_BASE_URL` (default `https://ignav.com`).
+- `--timeout <duration>`: HTTP request timeout (default `60s`).
+
+All flags map directly to the live [Ignav API reference](https://ignav.com/docs/api-reference).
+
+## `ignav health`
+
+Calls `GET /api/health`. Public, unauthenticated, and unmetered.
+
+```sh
+ignav health
+ignav health --json
+```
+
+## `ignav airports`
+
+Calls `GET /api/airports` to resolve city names, airport names, countries, or codes into concrete 3-letter IATA airport codes.
+
+```sh
+ignav airports --q "San Francisco" --limit 5
+ignav airports --q "London" --json
+```
+
+| Flag | Description |
+| --- | --- |
+| `--q` | Required search query (at least 2 characters). |
+| `--limit` | Maximum results (`1`–`20`, default `10`). |
+
+## `ignav one-way`
+
+Calls `POST /api/fares/one-way` to search outbound itineraries and whole-trip prices for one departure date.
+
+```sh
+ignav one-way \
+  --from SFO --to JFK --date 2027-02-15 \
+  --adults 2 --cabin economy --max-stops 0 \
+  --carry-on-bags 2 --checked-bags 1 \
+  --depart-hours 6-12 --include-airlines UA,DL
+```
+
+| Flag | Description |
+| --- | --- |
+| `--from`, `--to` | Required 3-letter IATA airport or metro codes (e.g. `SFO`, `NYC`, `LON`). |
+| `--date` | Required departure date (`YYYY-MM-DD`). |
+| `--adults`, `--children`, `--infants-in-seat`, `--infants-on-lap` | Passenger mix (default 1 adult; max 9 total). |
+| `--cabin` | `economy`, `premium_economy`, `business`, or `first`. |
+| `--max-stops` | Maximum stops (`0` for nonstop, `1`, or `2`). |
+| `--carry-on-bags`, `--checked-bags` | Total party bags (`0`–`9` each) to include estimated bag fees where available. |
+| `--max-price` | Maximum whole-trip price in the market currency. |
+| `--depart-hours`, `--arrive-hours` | Inclusive airport-local hour bounds (`H-H`, `0`–`23`). |
+| `--include-airlines`, `--exclude-airlines` | Comma-separated 2-letter airline codes (e.g. `UA,DL`). |
+| `--no-mixed-carriers` | Exclude multi-carrier connections within a leg. |
+| `--allow-third-party` | Include third-party agency (OTA) fares (default airline-direct only). |
+| `--market` | 2-letter pricing country code (e.g. `US`, `GB`). |
+| `--limit` | Limit rows shown in table mode (`0` = all). |
+
+## `ignav round-trip`
+
+Calls `POST /api/fares/round-trip`. Supports all `one-way` flags plus `--return`, `--return-depart-hours`, and `--return-arrive-hours`.
+
+```sh
+ignav round-trip \
+  --from SFO --to JFK \
+  --date 2027-02-15 --return 2027-02-22 \
+  --return-depart-hours 14-21
+```
+
+## `ignav search`
+
+Calls `POST /api/fares/search` for 1 to 4 ordered chronological legs, including open-jaw and multi-city trips.
+
+```sh
+ignav search \
+  --leg SFO:JFK:2027-02-18 \
+  --leg BOS:SFO:2027-02-25 \
+  --max-stops 0
+```
+
+Each repeatable `--leg` flag takes `ORIGIN:DEST:YYYY-MM-DD`. Passenger, cabin, baggage, airline, price, and market filters apply across the whole trip.
+
+## `ignav calendar`
+
+Calls `POST /api/fares/cheapest-dates` to compare lowest qualifying fares across an inclusive window of 1 to 31 departure dates in a single request. See the [cheapest-dates guide](https://ignav.com/docs/cheapest-dates) for window rules and pricing details.
+
+```sh
+# One-way 28-day fare calendar
+ignav calendar --from SFO --to JFK --dates 2027-02-01..2027-02-28
+
+# Round-trip 7-day stay calendar with morning outbound departures
+ignav calendar --from SFO --to JFK --dates 2027-02-01..2027-02-28 --stay-days 7 --depart-hours 6-12
+```
+
+| Flag | Description |
+| --- | --- |
+| `--dates` | Inclusive range `YYYY-MM-DD..YYYY-MM-DD` (1–31 dates) or single date. Alternatively pass `--start` and `--end`. |
+| `--stay-days` | Round-trip stay length in days (`0`–`365`). Omit for one-way fares. |
+| `--return-depart-hours`, `--return-arrive-hours` | Return local hour bounds (requires `--stay-days`). |
+
+Calendar entries have status `priced` or `no_price` (null price) and do not include an `ignav_id`; run `ignav one-way` or `ignav round-trip` on your chosen date to inspect exact flights and obtain an `ignav_id`.
+
+## `ignav links`
+
+Calls `POST /api/fares/booking-links` to fetch direct airline (and optionally third-party agency) booking links. See the [booking links guide](https://ignav.com/docs/booking-links).
+
+```sh
+# Preferred: by ignav_id from a fare search using the same account
+ignav links --id <ignav_id>
+
+# Include third-party agency links
+ignav links --id <ignav_id> --allow-third-party=true
+
+# Manual lookup by flight number
+ignav links --from SFO --to JFK --date 2027-02-15 --carrier UA --flight 101
+```
+
+Checkout happens on the external booking site; confirm the final price, baggage rules, and seat availability directly with the seller.

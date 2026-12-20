@@ -1,0 +1,59 @@
+---
+title: "Scripting & JSON"
+description: "Compose ignav with jq in shell scripts, chain fare calendars to booking links, and handle Ignav API errors and exit codes cleanly."
+---
+
+Every `ignav` subcommand supports `--json` (either before or after the subcommand name) to emit the exact response payload defined in the [Ignav API reference](https://ignav.com/docs/api-reference) on `stdout`, while sending diagnostics and errors to `stderr`.
+
+## Chaining calendar -> exact search -> booking links
+
+A common terminal workflow is scanning up to 31 departure dates in one request ([cheapest-dates](https://ignav.com/docs/cheapest-dates)), finding the lowest priced date with `jq`, running an exact fare search on that date, and resolving a direct airline booking URL ([booking links](https://ignav.com/docs/booking-links)):
+
+```sh
+set -euo pipefail
+
+# 1. Pick the cheapest priced departure date from a 28-day window (1 API request)
+best_date=$(
+  ignav calendar --from SFO --to JFK --dates 2027-02-01..2027-02-28 --stay-days 7 --json \
+  | jq -r '[.dates[] | select(.status == "priced" and .price != null)] | min_by(.price.amount) | "\(.departure_date) \(.return_date)"'
+)
+read -r dep ret <<< "$best_date"
+echo "Cheapest window: $dep .. $ret"
+
+# 2. Search exact round-trip itineraries on those dates (1 API request)
+ignav_id=$(
+  ignav round-trip --from SFO --to JFK --date "$dep" --return "$ret" --max-stops 0 --json \
+  | jq -r '.itineraries[0].ignav_id // empty'
+)
+
+# 3. Fetch direct booking links for the top itinerary (1 API request)
+if [ -n "$ignav_id" ]; then
+  ignav links --id "$ignav_id" --json | jq '.booking_options[].links[] | {provider_name, specificity, price, url}'
+fi
+```
+
+## Storing daily fare snapshots
+
+Each successful `ignav calendar` call counts as a single request regardless of how many dates (up to 31) are in the window — see [Ignav pricing](https://ignav.com/pricing). To archive fare history for analytics, save `observed_at` alongside each date row:
+
+```sh
+ignav calendar --from NYC --to LON --dates 2027-03-01..2027-03-31 --stay-days 7 --json \
+  | jq -c '.observed_at as $obs | .origin as $o | .destination as $d | .dates[] | {observed_at: $obs, origin: $o, destination: $d, departure_date, return_date, status, amount: (.price.amount // null), currency: (.price.currency // null)}' \
+  >> fares.jsonl
+```
+
+## Exit codes and error handling
+
+`ignav` uses predictable exit codes for shell scripts and cron jobs:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Request succeeded (including empty `itineraries` or `no_price` calendar dates). |
+| `1` | API error (`4xx`/`5xx`) or network failure. |
+| `2` | CLI usage error (invalid flags, bad date range, or missing `IGNAV_API_KEY`). |
+
+Failed API requests are never billed. Per the [Ignav error reference](https://ignav.com/docs/errors):
+
+- Retry HTTP `503` (`billing_period_unavailable`) and HTTP `424` with code `unable_to_complete_request` using exponential backoff. When these occur, `ignav` prints a `hint:` line to `stderr`.
+- Do **not** blindly retry HTTP `429` (`monthly_spend_limit_reached`) or HTTP `424` with code `unsupported_search` (try earlier dates instead).
+- HTTP `404` (`itinerary_not_found`) on `ignav links` means no usable booking links were found or the `ignav_id` expired or belonged to another account.
